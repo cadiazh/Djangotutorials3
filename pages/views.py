@@ -110,3 +110,83 @@ class ProductListView(ListView):
     
 class ProductCreatedView(TemplateView):
     template_name = 'products/created.html'
+
+class CartView(View): 
+    template_name = 'cart/index.html' 
+    def get(self, request): 
+        # Simulated database for products 
+        products = {} 
+        products[121] = {'name': 'Tv samsung', 'price': '1000'} 
+        products[11] = {'name': 'Iphone', 'price': '2000'} 
+ 
+        # Get cart products from session 
+        cart_products = {} 
+        cart_product_data = request.session.get('cart_product_data', {}) 
+ 
+        for key, product in products.items(): 
+            if str(key) in cart_product_data.keys(): 
+                cart_products[key] = product 
+ 
+        # Prepare data for the view 
+        view_data = { 
+            'title': 'Cart - Online Store', 
+            'subtitle': 'Shopping Cart', 
+            'products': products, 
+            'cart_products': cart_products 
+        } 
+ 
+        return render(request, self.template_name, view_data) 
+ 
+    def post(self, request, product_id): 
+        # Get cart products from session and add the new product 
+        cart_product_data = request.session.get('cart_product_data', {}) 
+        cart_product_data[product_id] = product_id 
+        request.session['cart_product_data'] = cart_product_data 
+ 
+        return redirect('cart_index') 
+ 
+ 
+class CartRemoveAllView(View): 
+    def post(self, request): 
+        # Remove all products from cart in session 
+        if 'cart_product_data' in request.session: 
+            del request.session['cart_product_data'] 
+ 
+        return redirect('cart_index')
+    
+def ImageViewFactory(image_storage): 
+    class ImageView(View): 
+        template_name = 'images/index.html' 
+ 
+        def get(self, request): 
+            image_url = request.session.get('image_url', '') 
+            return render(request, self.template_name, {'image_url': image_url}) 
+ 
+        def post(self, request): 
+            image_url = image_storage.store(request) 
+            request.session['image_url'] = image_url 
+            return redirect('image_index') 
+    return ImageView
+import os
+from django.conf import settings
+from django.core.files.storage import default_storage
+from django.core.files.base import ContentFile
+
+class ImageLocalStorage:
+    """
+    Guarda una imagen enviada por formulario (input name="image") o,
+    si no hay archivo, toma una URL enviada por POST (input name="image_url")
+    y la almacena en sesión tal cual.
+    Debe devolver un string con la URL a mostrar.
+    """
+    def store(self, request):
+        # 1) Si viene archivo
+        file = request.FILES.get('image')
+        if file:
+            # Asegúrate de tener MEDIA_ROOT y MEDIA_URL configurados en settings.py
+            path = default_storage.save(os.path.join('uploads', file.name), ContentFile(file.read()))
+            return settings.MEDIA_URL + path
+
+        # 2) Si viene una URL en texto
+        url = request.POST.get('image_url', '').strip()
+        return url
